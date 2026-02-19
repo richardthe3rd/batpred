@@ -343,6 +343,9 @@ def run_solis_tests(my_predbat):
         failed |= asyncio.run(test_number_event_max_power())
         failed |= asyncio.run(test_number_event_power_controls())
         failed |= asyncio.run(test_number_event_unknown_inverter())
+        failed |= asyncio.run(test_select_event_uppercase_sn())
+        failed |= asyncio.run(test_number_event_uppercase_sn())
+        failed |= asyncio.run(test_switch_event_uppercase_sn())
         failed |= asyncio.run(test_set_storage_mode_self_use())
         failed |= asyncio.run(test_set_storage_mode_feed_in_priority())
         failed |= asyncio.run(test_set_storage_mode_unknown_mode())
@@ -2430,6 +2433,92 @@ async def test_number_event_unknown_inverter():
     assert warn_log, "Should log warning for unknown inverter"
 
     print("PASSED: Unknown inverter handled correctly")
+    return False
+
+
+async def test_select_event_uppercase_sn():
+    """Test select_event with uppercase serial number in entity ID (HA lowercases entity IDs)"""
+    print("\n=== Test: select_event uppercase SN normalisation ===")
+
+    api = MockSolisAPI()
+    inverter_sn = "160F32214140079"  # uppercase hex digits as returned by API
+    api.inverter_sn = [inverter_sn]
+
+    api.set_storage_mode_calls = []
+
+    async def mock_set_storage_mode(sn, value):
+        api.set_storage_mode_calls.append({"sn": sn, "value": value})
+        return True
+
+    api.set_storage_mode = mock_set_storage_mode
+
+    # HA lowercases entity IDs, so the SN in entity_id will be lowercase
+    entity_id = "select.predbat_solis_160f32214140079_storage_mode"
+    value = "Self-Use"
+
+    await api.select_event(entity_id, value)
+
+    # Verify set_storage_mode was called (not silently dropped)
+    assert len(api.set_storage_mode_calls) == 1, "set_storage_mode should be called once despite lowercase SN in entity ID"
+    assert api.set_storage_mode_calls[0]["sn"] == inverter_sn
+
+    # Verify no "Unknown inverter" warning was logged
+    warn_log = any("Unknown inverter" in msg for msg in api.log_messages)
+    assert not warn_log, "Should not log Unknown inverter warning for mixed-case SN"
+
+    print("PASSED: select_event handles lowercase SN in entity ID correctly")
+    return False
+
+
+async def test_number_event_uppercase_sn():
+    """Test number_event with uppercase serial number in entity ID (HA lowercases entity IDs)"""
+    print("\n=== Test: number_event uppercase SN normalisation ===")
+
+    api = MockSolisAPI()
+    inverter_sn = "160F32214140079"  # uppercase hex digits as returned by API
+    api.inverter_sn = [inverter_sn]
+    api.charge_discharge_time_windows[inverter_sn] = {1: {"charge_soc": 80.0, "charge_current": 50}}
+
+    # HA lowercases entity IDs, so the SN in entity_id will be lowercase
+    entity_id = "number.predbat_solis_160f32214140079_charge_slot1_soc"
+    await api.number_event(entity_id, 95)
+
+    # Verify the time window cache was updated (not silently dropped)
+    assert api.charge_discharge_time_windows[inverter_sn][1]["charge_soc"] == 95.0, "charge_soc should be updated despite lowercase SN in entity ID"
+
+    # Verify no "Unknown inverter" warning was logged
+    warn_log = any("Unknown inverter" in msg for msg in api.log_messages)
+    assert not warn_log, "Should not log Unknown inverter warning for mixed-case SN"
+
+    print("PASSED: number_event handles lowercase SN in entity ID correctly")
+    return False
+
+
+async def test_switch_event_uppercase_sn():
+    """Test switch_event with uppercase serial number in entity ID (HA lowercases entity IDs)"""
+    print("\n=== Test: switch_event uppercase SN normalisation ===")
+
+    api = MockSolisAPI()
+    inverter_sn = "160F32214140079"  # uppercase hex digits as returned by API
+    api.inverter_sn = [inverter_sn]
+    enable_cid = SOLIS_CID_CHARGE_ENABLE_BASE  # slot 1
+    api.cached_values[inverter_sn] = {enable_cid: "0"}
+    api.charge_discharge_time_windows[inverter_sn] = {1: {"charge_enable": 0, "charge_start_time": "02:00", "charge_end_time": "05:00", "charge_soc": 95, "charge_current": 50}}
+    api.max_charge_current[inverter_sn] = 50
+    api.max_discharge_current[inverter_sn] = 50
+
+    # HA lowercases entity IDs, so the SN in entity_id will be lowercase
+    entity_id = "switch.predbat_solis_160f32214140079_charge_slot1_enable"
+    await api.switch_event(entity_id, "turn_on")
+
+    # Verify the time window cache was updated (not silently dropped)
+    assert api.charge_discharge_time_windows[inverter_sn][1]["charge_enable"] == 1, "charge_enable should be updated despite lowercase SN in entity ID"
+
+    # Verify no "Unknown inverter" warning was logged
+    warn_log = any("Unknown inverter" in msg for msg in api.log_messages)
+    assert not warn_log, "Should not log Unknown inverter warning for mixed-case SN"
+
+    print("PASSED: switch_event handles lowercase SN in entity ID correctly")
     return False
 
 
