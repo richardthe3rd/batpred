@@ -1999,7 +1999,7 @@ class SolisAPI(ComponentBase):
             if len(parts) < 2:
                 return
 
-            inverter_sn = parts[0]
+            inverter_sn = parts[0].upper()  # normalise: HA lowercases entity IDs, API returns uppercase
             field = "_".join(parts[1:])
 
             # Validate inverter exists
@@ -2118,7 +2118,7 @@ class SolisAPI(ComponentBase):
             if len(parts) < 2:
                 return
 
-            inverter_sn = parts[0]
+            inverter_sn = parts[0].upper()  # normalise: HA lowercases entity IDs, API returns uppercase
             field = "_".join(parts[1:])
 
             # Validate inverter exists
@@ -2319,7 +2319,7 @@ class SolisAPI(ComponentBase):
             if len(parts) < 2:
                 return
 
-            inverter_sn = parts[0]
+            inverter_sn = parts[0].upper()  # normalise: HA lowercases entity IDs, API returns uppercase
             field = "_".join(parts[1:])
 
             # Validate inverter exists
